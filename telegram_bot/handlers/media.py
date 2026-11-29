@@ -30,12 +30,14 @@ from ..services.job_tracker import (
     update_job,
 )
 from ..services.media import (
+    build_ydl_base_opts,
     download_youtube,
     extract_available_resolutions,
     extract_youtube_info,
     format_youtube_filename,
     normalize_media_url,
     probe_video_resolution,
+    scoped_cookie_file,
 )
 from ..services.subtitles import download_subtitle, flag_for_lang
 from ..services.tiktok import download_tiktok_file, is_tiktok_owner
@@ -579,17 +581,44 @@ async def download_instagram_command(update: Update, context: ContextTypes.DEFAU
     try:
         os.makedirs("ig-dump", exist_ok=True)
         outtmpl = f"ig-dump/{uuid.uuid4().hex[:6]}_%(id)s.%(ext)s"
-        opts = {
-            "quiet": True,
-            "noplaylist": True,
-            "outtmpl": outtmpl,
-            "merge_output_format": "mp4",
-        }
 
         def _fetch():
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(url, download=True)
-                return ydl.prepare_filename(info), info.get("title", "Instagram")
+            last_err = None
+            for attempt in range(4):
+                try:
+                    with scoped_cookie_file() as cookiefile:
+                        opts = build_ydl_base_opts(cookiefile=cookiefile)
+                        opts.update(
+                            {
+                                "outtmpl": outtmpl,
+                                "merge_output_format": "mp4",
+                            }
+                        )
+                        with yt_dlp.YoutubeDL(opts) as ydl:
+                            info = ydl.extract_info(url, download=True)
+                            return ydl.prepare_filename(info), info.get("title", "Instagram")
+                except Exception as e:
+                    last_err = e
+                    msg = str(e)
+                    if ("rate-limit" in msg or "empty media" in msg) and attempt < 3:
+                        logging.warning(
+                            "[IG] Instagram blocked the Tor exit; cycling Tor and retrying (attempt %s)",
+                            attempt + 1,
+                        )
+                        try:
+                            subprocess.run(
+                                ["systemctl", "restart", "tor"],
+                                capture_output=True,
+                                timeout=30,
+                            )
+                            time.sleep(6)
+                        except Exception as terr:
+                            logging.error("[IG] Tor restart failed: %s", sanitize_error(terr))
+                        continue
+                    raise
+            if last_err is None:
+                last_err = RuntimeError("Instagram download failed with no error")
+            raise last_err
 
         filepath, title = await asyncio.to_thread(_fetch)
         if not os.path.isfile(filepath):
