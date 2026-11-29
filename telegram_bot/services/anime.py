@@ -3,6 +3,7 @@ import logging
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import tempfile
@@ -170,6 +171,45 @@ def _collect_proc_output(proc) -> str:
     )
 
 
+def _kill_process_group(proc) -> None:
+    """Kill ani-cli and any yt-dlp/ffmpeg grandchildren it spawned."""
+    try:
+        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+    except (ProcessLookupError, PermissionError, OSError):
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+
+def _run_ani_cli(cmd: list[str], *, timeout: int, env: dict[str, str], cwd: str):
+    """Run ani-cli in its own process group so a timeout cannot orphan downloads."""
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+        cwd=cwd,
+        start_new_session=True,
+    )
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_process_group(proc)
+        stdout, stderr = proc.communicate()
+        raise subprocess.TimeoutExpired(cmd, timeout, output=stdout, stderr=stderr)
+
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
+
+
+def _isolated_workdir(prefix: str) -> str:
+    """Create a throwaway working directory inside `anime-dump` for ani-cli runs."""
+    os.makedirs("anime-dump", exist_ok=True)
+    return tempfile.mkdtemp(prefix=prefix, dir="anime-dump")
+
+
 def search_anime(query: str, max_results: int = 5) -> list[str]:
     """
     Capture up to `max_results` titles from ani-cli using a temporary fzf + player shim.
@@ -179,31 +219,32 @@ def search_anime(query: str, max_results: int = 5) -> list[str]:
     if not ani_bin:
         raise AnimeCliUnavailableError(f"'{ANI_CLI_BIN}' is not installed on this server.")
 
-    with tempfile.TemporaryDirectory(prefix="anicli-shim-") as shim_dir:
-        env, capture_file = _build_shim_env(shim_dir, capture_fzf=True)
+    workdir = _isolated_workdir("search-")
+    try:
+        with tempfile.TemporaryDirectory(prefix="anicli-shim-") as shim_dir:
+            env, capture_file = _build_shim_env(shim_dir, capture_fzf=True)
+            workdir = _isolated_workdir("search-")
+            env["ANI_CLI_DOWNLOAD_DIR"] = workdir
+            env["ANI_CLI_TMP_DIR"] = workdir
 
-        try:
-            proc = subprocess.run(
-                [ani_bin, "-d", query],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                timeout=ANI_CLI_SEARCH_TIMEOUT_SECONDS,
-                env=env,
-                check=False,
-            )
-        except Exception as err:
-            logging.warning("[ANIME] Search shim failed for '%s': %s", query, sanitize_error(err))
-            return []
-
-        raw = ""
-        if capture_file and os.path.isfile(capture_file):
             try:
-                raw = Path(capture_file).read_text(encoding="utf-8", errors="replace")
-            except OSError as err:
-                logging.warning("[ANIME] Failed to read captured search results: %s", sanitize_error(err))
+                proc = _run_ani_cli(
+                    [ani_bin, "-d", query],
+                    timeout=ANI_CLI_SEARCH_TIMEOUT_SECONDS,
+                    env=env,
+                    cwd=workdir,
+                )
+            except Exception as err:
+                logging.warning("[ANIME] Search shim failed for '%s': %s", query, sanitize_error(err))
                 return []
+
+            raw = ""
+            if capture_file and os.path.isfile(capture_file):
+                try:
+                    raw = Path(capture_file).read_text(encoding="utf-8", errors="replace")
+                except OSError as err:
+                    logging.warning("[ANIME] Failed to read captured search results: %s", sanitize_error(err))
+                    return []
 
         titles = _clean_captured_titles(raw, max_results=max_results)
         if titles:
@@ -224,6 +265,8 @@ def search_anime(query: str, max_results: int = 5) -> list[str]:
                 sanitize_error(RuntimeError(output[:200] or "empty output")),
             )
         return []
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
 
 
 def fetch_anime_episodes(query: str, index: int, dub: bool = False) -> list[int]:
@@ -243,20 +286,21 @@ def fetch_anime_episodes(query: str, index: int, dub: bool = False) -> list[int]
 
     with tempfile.TemporaryDirectory(prefix="anicli-ep-shim-") as shim_dir:
         env, capture_file = _build_shim_env(shim_dir, capture_fzf=True)
+        workdir = _isolated_workdir("probe-")
+        env["ANI_CLI_DOWNLOAD_DIR"] = workdir
+        env["ANI_CLI_TMP_DIR"] = workdir
         try:
-            subprocess.run(
+            _run_ani_cli(
                 cmd,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
                 timeout=min(ANI_CLI_SEARCH_TIMEOUT_SECONDS, 15),
                 env=env,
-                check=False,
+                cwd=workdir,
             )
         except Exception as err:
             logging.warning("[ANIME] Episode probe failed for '%s' (#%s): %s", query, safe_index, sanitize_error(err))
             return []
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
 
         if not capture_file or not os.path.isfile(capture_file):
             return []
@@ -463,18 +507,14 @@ def download_anime(
     with tempfile.TemporaryDirectory(prefix="anicli-dl-shim-") as shim_dir:
         env, _ = _build_shim_env(shim_dir, capture_fzf=False)
         env["ANI_CLI_DOWNLOAD_DIR"] = job_dir
+        env["ANI_CLI_TMP_DIR"] = job_dir
 
         try:
-            proc = subprocess.run(
+            proc = _run_ani_cli(
                 cmd,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
                 timeout=ANI_CLI_TIMEOUT_SECONDS,
                 env=env,
                 cwd=job_dir,
-                check=False,
             )
             if proc.returncode != 0:
                 detail = _collect_proc_output(proc)
@@ -491,7 +531,11 @@ def download_anime(
             return None
 
     downloaded = _find_downloaded_file(job_dir)
-    if not downloaded:
+    if (
+        not downloaded
+        or Path(downloaded).suffix.lower() not in _VIDEO_EXTENSIONS
+        or os.path.basename(downloaded).lower().endswith(_TEMP_SUFFIXES)
+    ):
         logging.error("[ANIME] No video file produced in isolated dump directory for '%s' ep %s", query, safe_episode)
         shutil.rmtree(job_dir, ignore_errors=True)
         return None

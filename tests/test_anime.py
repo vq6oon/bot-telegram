@@ -4,13 +4,48 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from telegram_bot.handlers import anime as anime_handler
 from telegram_bot.services import anime as anime_service
 
 
 class AnimeServiceTests(unittest.TestCase):
+    def test_search_anime_isolates_workdir_inside_anime_dump(self):
+        seen = {}
+
+        def fake_run(cmd, *, timeout, env, cwd):
+            seen.update({"cmd": cmd, "timeout": timeout, "env": env, "cwd": cwd})
+            Path(env["ANI_CLI_CAPTURE_FILE"]).write_text("Frieren (28 episodes)\n", encoding="utf-8")
+            return SimpleNamespace(returncode=1, stdout="", stderr="")
+
+        with tempfile.TemporaryDirectory() as tmp_cwd:
+            old_cwd = os.getcwd()
+            os.chdir(tmp_cwd)
+            try:
+                with patch.object(anime_service, "is_ani_cli_available", return_value="/usr/bin/ani-cli"), \
+                     patch.object(anime_service, "_run_ani_cli", side_effect=fake_run):
+                    anime_service.search_anime("frieren")
+                self.assertEqual(seen["cwd"], seen["env"]["ANI_CLI_DOWNLOAD_DIR"])
+                self.assertEqual(seen["cwd"], seen["env"]["ANI_CLI_TMP_DIR"])
+                self.assertEqual(Path(seen["cwd"]).parent.name, "anime-dump")
+                self.assertFalse(Path(seen["cwd"]).exists())
+            finally:
+                os.chdir(old_cwd)
+
+    def test_ani_cli_timeout_kills_the_whole_process_group(self):
+        proc = SimpleNamespace(pid=4321, returncode=None, communicate=Mock())
+        proc.communicate.side_effect = [subprocess.TimeoutExpired("ani-cli", 30), ("", "")]
+
+        with patch.object(anime_service.subprocess, "Popen", return_value=proc) as popen, \
+             patch.object(anime_service.os, "killpg") as killpg, \
+             patch.object(anime_service.os, "getpgid", return_value=4321):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                anime_service._run_ani_cli(["/usr/bin/ani-cli", "-d", "frieren"], timeout=30, env={}, cwd=".")
+
+        self.assertTrue(popen.call_args.kwargs["start_new_session"])
+        killpg.assert_called_once()
+
     def test_parse_args_supports_title_and_single_episode(self):
         query, ep, err = anime_service.parse_anime_command_args(["frieren", "beyond", "-e", "12"])
         self.assertIsNone(err)
@@ -56,12 +91,11 @@ class AnimeServiceTests(unittest.TestCase):
                 "\x1b[32mFrieren (28 episodes)\x1b[0m\nFrieren Dub\nTitle 3\nTitle 4\nTitle 5\nTitle 6\n",
                 encoding="utf-8",
             )
-            self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
             return SimpleNamespace(returncode=1, stdout="", stderr="")
 
         with patch.object(anime_service, "is_ani_cli_available", return_value="/usr/bin/ani-cli"), \
              patch.object(anime_service.shutil, "which", return_value=None), \
-             patch.object(anime_service.subprocess, "run", side_effect=fake_run):
+             patch.object(anime_service, "_run_ani_cli", side_effect=fake_run):
             results = anime_service.search_anime("frieren", max_results=5)
 
         self.assertEqual(len(results), 5)
@@ -70,28 +104,28 @@ class AnimeServiceTests(unittest.TestCase):
     def test_search_anime_raises_not_found_and_ignores_episode_only_capture(self):
         not_found = SimpleNamespace(returncode=1, stdout="No results found!\n", stderr="")
         with patch.object(anime_service, "is_ani_cli_available", return_value="/usr/bin/ani-cli"), \
-             patch.object(anime_service.subprocess, "run", return_value=not_found):
+             patch.object(anime_service, "_run_ani_cli", return_value=not_found):
             with self.assertRaises(anime_service.AnimeNotFoundError):
                 anime_service.search_anime("aldi makan bakso")
 
-        def single_match_run(cmd, **kwargs):
-            Path(kwargs["env"]["ANI_CLI_CAPTURE_FILE"]).write_text("1\n2\n3\n", encoding="utf-8")
+        def single_match_run(cmd, *, timeout, env, cwd):
+            Path(env["ANI_CLI_CAPTURE_FILE"]).write_text("1\n2\n3\n", encoding="utf-8")
             return SimpleNamespace(returncode=1, stdout="", stderr="")
 
         with patch.object(anime_service, "is_ani_cli_available", return_value="/usr/bin/ani-cli"), \
-             patch.object(anime_service.subprocess, "run", side_effect=single_match_run):
+             patch.object(anime_service, "_run_ani_cli", side_effect=single_match_run):
             self.assertEqual(anime_service.search_anime("exact single match"), [])
 
     def test_search_anime_strips_ani_cli_list_numbers_without_dropping_duplicates(self):
-        def numbered_run(cmd, **kwargs):
-            Path(kwargs["env"]["ANI_CLI_CAPTURE_FILE"]).write_text(
+        def numbered_run(cmd, *, timeout, env, cwd):
+            Path(env["ANI_CLI_CAPTURE_FILE"]).write_text(
                 "1 Witch on the Holy Night\n2 Witch on the Holy Night\n3 86\n",
                 encoding="utf-8",
             )
             return SimpleNamespace(returncode=1, stdout="", stderr="")
 
         with patch.object(anime_service, "is_ani_cli_available", return_value="/usr/bin/ani-cli"), \
-             patch.object(anime_service.subprocess, "run", side_effect=numbered_run):
+             patch.object(anime_service, "_run_ani_cli", side_effect=numbered_run):
             results = anime_service.search_anime("witch", max_results=5)
 
         self.assertEqual(
@@ -119,6 +153,9 @@ class AnimeServiceTests(unittest.TestCase):
             os.chdir(tmp_cwd)
             try:
                 def fake_run(cmd, **kwargs):
+                    if "cwd" in kwargs:
+                        self.assertTrue(kwargs["cwd"].startswith(str(Path("anime-dump").resolve())))
+                        self.assertEqual(kwargs["env"]["ANI_CLI_TMP_DIR"], kwargs["cwd"])
                     if "ani-cli" in cmd[0]:
                         out_dir = kwargs["env"]["ANI_CLI_DOWNLOAD_DIR"]
                         Path(out_dir, "raw.mp4").write_bytes(b"video-data")
@@ -130,6 +167,7 @@ class AnimeServiceTests(unittest.TestCase):
 
                 with patch.object(anime_service, "is_ani_cli_available", return_value="/usr/bin/ani-cli"), \
                      patch.object(anime_service.shutil, "which", return_value="/usr/bin/ffmpeg"), \
+                     patch.object(anime_service, "_run_ani_cli", side_effect=fake_run), \
                      patch.object(anime_service.subprocess, "run", side_effect=fake_run):
                     res = anime_service.download_anime("frieren", index=1, episode=1, quality="720", title="Frieren", job_id="mux1")
 
@@ -145,8 +183,11 @@ class AnimeServiceTests(unittest.TestCase):
 
         def fake_run(cmd, **kwargs):
             captured_cmd.extend(cmd)
-            self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
             out_dir = kwargs["env"]["ANI_CLI_DOWNLOAD_DIR"]
+            tmp_dir = kwargs["env"]["ANI_CLI_TMP_DIR"]
+            self.assertTrue(out_dir.startswith(str(Path("anime-dump").resolve())))
+            self.assertEqual(Path(out_dir).parent.name, "anime-dump")
+            self.assertEqual(tmp_dir, out_dir)
             out_file = Path(out_dir) / "raw_video.mp4"
             out_file.write_bytes(b"video-data")
             return SimpleNamespace(returncode=0)
@@ -156,6 +197,7 @@ class AnimeServiceTests(unittest.TestCase):
             os.chdir(tmp_cwd)
             try:
                 with patch.object(anime_service, "is_ani_cli_available", return_value="/usr/bin/ani-cli"), \
+                     patch.object(anime_service, "_run_ani_cli", side_effect=fake_run), \
                      patch.object(anime_service.subprocess, "run", side_effect=fake_run):
                     res = anime_service.download_anime(
                         "frieren", index=2, episode=4, quality="1080", dub=True, title="Frieren", job_id="job1"

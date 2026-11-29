@@ -27,6 +27,8 @@ deno.lock
 /youtube-dump/
 /anime-dump/
 /converted/
+*.part
+*.part-*
 /temp_upload/
 /uploads/
 /_uploads/

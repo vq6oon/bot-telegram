@@ -96,6 +96,7 @@ Inline callback prefixes: `yt|...` (locked to `owner_id`, 12-char hex token in `
 - **Resolution accuracy and filenames:** `extract_available_resolutions()` hides resolution buttons absent from video metadata (handling landscape, vertical Shorts, and ultrawide streams). After download, `probe_video_resolution()` verifies the output stream via `ffprobe` so fallbacks still produce accurate filenames (`<title> (<res>p).mp4` or `<title>.mp3`) and Drive cache metadata.
 - **Scoped cookies:** `scoped_cookie_file()` copies `cookies.txt` to an isolated temporary file per `yt-dlp` call so concurrent downloads never corrupt shared cookies.
 - **Anime subs auto-mux:** `ani-cli` downloads episodes with separate subtitle tracks; `mux_subtitles_ffmpeg()` burns them into MP4 via `ffmpeg` before sending.
+- **Anime workdir isolation:** Every `ani-cli` search, episode probe, and download runs in its own directory under `anime-dump/` with `ANI_CLI_DOWNLOAD_DIR` and `ANI_CLI_TMP_DIR` pointed there, and a timeout kills the whole process group so orphaned `yt-dlp` fragments cannot land in the repo root. Stray `.part` files are ignored by git; `/clearcache` removes `anime-dump/`.
 - **Telegram vs. Drive routing:** Files `<= 50 MB` go directly to Telegram (`status.delete()` followed by the media message). Files `> 50 MB` (or direct sends failing with `BadRequest` / `TimedOut`) route to `_upload_and_notify_drive()`.
 - **Fresh completion notices:** Both Drive media uploads and `/upload` use `deliver_fresh_message()` to post a new message at the bottom of the chat (replying to the requester's message when available) and remove the old progress status message.
 - **Thread-safe Drive v3 transport:** `get_drive_service()` builds a fresh `AuthorizedHttp` + Drive v3 client per worker call with `DRIVE_HTTP_TIMEOUT_SECONDS`, strips HTTP `308` from `httplib2` `redirect_codes` so resumable chunks are not misread as missing redirects, refreshes expired tokens atomically (`0o600` + `os.replace`) under `_token_lock`, retries transient chunk errors with exponential backoff, and runs `auto_cleanup_drive()` after uploads.
@@ -118,7 +119,7 @@ telegram_bot/
   handlers/                          general, admin, changelog, drive, media
   menus/                             welcome.py, commands.py, contributors.py
   services/                          drive.py, job_tracker.py, media.py, subtitles.py, tiktok.py, anime.py
-tests/                               Unit test suite (70 tests, offline)
+tests/                               Unit test suite (72 tests, offline)
 ```
 
 Runtime temp directories (`youtube-dump/`, `ig-dump/`, `subs/`, `converted/`) and sensitive files (`.env`, `cookies.txt`, `credentials.json`, `token.json`, `bot-activity.log`) are excluded from version control.
