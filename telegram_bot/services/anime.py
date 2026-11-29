@@ -7,6 +7,7 @@ import signal
 import stat
 import subprocess
 import tempfile
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -204,9 +205,26 @@ def _run_ani_cli(cmd: list[str], *, timeout: int, env: dict[str, str], cwd: str)
     return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
 
+def _purge_stale_workdirs(max_age_seconds: int = 3600) -> None:
+    """Remove leftover search-/probe- workdirs that a killed ani-cli kept alive."""
+    root = Path("anime-dump")
+    if not root.is_dir():
+        return
+    cutoff = time.time() - max_age_seconds
+    for item in root.iterdir():
+        if not item.is_dir() or not item.name.startswith(("search-", "probe-")):
+            continue
+        try:
+            if item.stat().st_mtime < cutoff:
+                shutil.rmtree(item, ignore_errors=True)
+        except OSError:
+            continue
+
+
 def _isolated_workdir(prefix: str) -> str:
     """Create a throwaway working directory inside `anime-dump` for ani-cli runs."""
     os.makedirs("anime-dump", exist_ok=True)
+    _purge_stale_workdirs()
     return tempfile.mkdtemp(prefix=prefix, dir="anime-dump")
 
 

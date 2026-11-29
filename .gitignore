@@ -29,6 +29,7 @@ deno.lock
 /converted/
 *.part
 *.part-*
+*.ytdl
 /temp_upload/
 /uploads/
 /_uploads/

@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -30,6 +31,31 @@ class AnimeServiceTests(unittest.TestCase):
                 self.assertEqual(seen["cwd"], seen["env"]["ANI_CLI_TMP_DIR"])
                 self.assertEqual(Path(seen["cwd"]).parent.name, "anime-dump")
                 self.assertFalse(Path(seen["cwd"]).exists())
+            finally:
+                os.chdir(old_cwd)
+
+    def test_isolated_workdir_purges_stale_scratch_dirs_only(self):
+        with tempfile.TemporaryDirectory() as tmp_cwd:
+            old_cwd = os.getcwd()
+            os.chdir(tmp_cwd)
+            try:
+                stale = Path("anime-dump", "search-dead")
+                stale.mkdir(parents=True)
+                old = 1_600_000_000
+                os.utime(stale, (old, old))
+                job = Path("anime-dump", "job1")
+                job.mkdir()
+                fresh = Path("anime-dump", "probe-live")
+                fresh.mkdir()
+
+                workdir = anime_service._isolated_workdir("search-")
+                try:
+                    self.assertFalse(stale.exists())
+                    self.assertTrue(job.exists())
+                    self.assertTrue(fresh.exists())
+                    self.assertEqual(Path(workdir).parent.name, "anime-dump")
+                finally:
+                    shutil.rmtree(workdir, ignore_errors=True)
             finally:
                 os.chdir(old_cwd)
 

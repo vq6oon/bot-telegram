@@ -119,7 +119,7 @@ telegram_bot/
   handlers/                          general, admin, changelog, drive, media
   menus/                             welcome.py, commands.py, contributors.py
   services/                          drive.py, job_tracker.py, media.py, subtitles.py, tiktok.py, anime.py
-tests/                               Unit test suite (72 tests, offline)
+tests/                               Unit test suite (73 tests, offline)
 ```
 
 Runtime temp directories (`youtube-dump/`, `ig-dump/`, `subs/`, `converted/`) and sensitive files (`.env`, `cookies.txt`, `credentials.json`, `token.json`, `bot-activity.log`) are excluded from version control.
