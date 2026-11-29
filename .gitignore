@@ -20,6 +20,7 @@ token.json
 
 # Dependencies and generated media
 /.venv/
+/.venv311/
 /venv/
 node_modules/
 /node_modules/
