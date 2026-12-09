@@ -54,6 +54,8 @@ Logs write to both `bot-activity.log` and stderr using `[%Y-%m-%d %H:%M:%S] [LEV
 | `DRIVE_UPLOAD_MAX_RETRIES` | `5` | Chunk retry limit on transient network/HTTP errors (min `1`) |
 | `MAX_CONCURRENT_DOWNLOADS` | `3` | Per-loop semaphore cap for concurrent YouTube jobs (min `1`) |
 | `DOWNLOAD_RATELIMIT_KBPS` | `0` | Optional `yt-dlp` bandwidth limit in KB/s (`0` = unlimited) |
+| `MIRROR_MAX_MB` | `0` | Largest SourceForge release `/mirror` accepts, in MB (`0` = no cap) |
+| `MIRROR_TIMEOUT_SECONDS` | `1800` | Abort a `/mirror` download that runs longer than this |
 | `YTDLP_COOKIES_FILE` / `COOKIE_FILE_PATH` | `<repo>/cookies.txt` | Path to YouTube cookies file |
 | `TELEGRAM_API_BASE_URL` | `https://api.telegram.org/bot` | Telegram Bot API endpoint; override for a local Bot API server |
 | `TELEGRAM_FILE_BASE_URL` | `https://api.telegram.org/file/bot` | Telegram file endpoint; override for a local Bot API server |
@@ -80,6 +82,7 @@ All media downloads require explicit commands; plain chat messages and uncommand
 | `/ig <link>` | `media.download_instagram_command` | Downloads Instagram posts/Reels merged to MP4 |
 | `/tt <link>` | `media.download_tiktok_command` | Fetches TikTok media via `tikwm.com`; sends photo albums (up to 10) or video/audio picker to the requester's DM |
 | `/anime <title> [-e <ep>]` | `anime.download_anime_command` | Search anime via `ani-cli`, show episode counts, auto-mux subtitles with `ffmpeg` |
+| `/mirror <link>` | `mirror.mirror` | Downloads a SourceForge project file (resolves the mirror redirect, reports progress) and uploads it to Drive |
 | `/status` | `media.active_downloads_status` | Lists active queued, downloading, or uploading jobs |
 | `/convert` | `media.convert` | Reply to a video (`<= 20 MB`) to extract MP3 audio via `ffmpeg` |
 | `/upload` | `drive.upload` | **Public.** Reply to any media (`document`, `video`, `audio`, `animation`, `voice`, `video_note`, `photo`), cross-chat `external_reply`, or send captioned media (`/upload`) up to `20 MB` |
@@ -132,4 +135,4 @@ Run all unit tests offline:
 python -m unittest discover -s tests -v
 ```
 
-The unit tests cover Drive token refresh, atomic `0o600` writes, resumable upload updates and cleanup pagination, error redaction, `/upload` media/external-reply detection and fresh completion replies, YouTube resolution filtering, `ffprobe` fallback labeling, clean `<title> (<res>p).mp4` filenames, `/yt` + `/ytm` + `/tt` + `/anime` command isolation, welcome/menu behavior, changelog rendering, and handler registration order.
+The unit tests cover Drive token refresh, atomic `0o600` writes, resumable upload updates and cleanup pagination, error redaction, `/upload` media/external-reply detection and fresh completion replies, YouTube resolution filtering, `ffprobe` fallback labeling, clean `<title> (<res>p).mp4` filenames, `/yt` + `/ytm` + `/tt` + `/anime` command isolation, `/mirror` SourceForge parsing plus its short-read rollback, welcome/menu behavior, changelog rendering, and handler registration order.

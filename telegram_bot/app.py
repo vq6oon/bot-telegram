@@ -10,7 +10,7 @@ from telegram.ext import (
 )
 from telegram.request import HTTPXRequest
 from .config import BOT_TOKEN, TELEGRAM_API_BASE_URL, TELEGRAM_FILE_BASE_URL
-from .handlers import admin, anime, changelog, drive, general, media
+from .handlers import admin, anime, changelog, drive, general, media, mirror
 from .logging_setup import configure_logging
 from .services import drive as drive_service
 
@@ -51,6 +51,7 @@ def build_application():
     app.add_handler(CommandHandler("ig", media.download_instagram_command))
     app.add_handler(CommandHandler("tt", media.download_tiktok_command))
     app.add_handler(CommandHandler("anime", anime.download_anime_command))
+    app.add_handler(CommandHandler("mirror", mirror.mirror))
     app.add_handler(CommandHandler("status", media.active_downloads_status))
     app.add_handler(CallbackQueryHandler(media.yt_callback_handler, pattern="^yt\\|"))
     app.add_handler(CallbackQueryHandler(anime.anime_callback_handler, pattern="^anime\\|"))

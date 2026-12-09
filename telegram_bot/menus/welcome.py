@@ -28,6 +28,7 @@ _DOWNLOAD = (
     "/ig <url> · Instagram media\n"
     "/tt <url> · TikTok media\n"
     "/anime <title> [-e <ep>] · search anime and choose episode\n"
+    "/mirror <url> · SourceForge file to Drive\n"
 )
 
 _PUBLIC_DRIVE = (
