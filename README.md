@@ -80,6 +80,7 @@ All media downloads require explicit commands; plain chat messages and uncommand
 | `/yt <link>` | `media.download_youtube_command` | Queries available video tiers (`360p`, `480p`, `720p`, `1080p`, or `Best`) from `formats`, plus `MP3` and `Subtitle` (`id`/`en`/`es` if present) |
 | `/ytm <link>` | `media.download_youtube_music_command` | Downloads `music.youtube.com` audio as MP3 titled `uploader - title` |
 | `/ig <link>` | `media.download_instagram_command` | Downloads Instagram posts/Reels merged to MP4 |
+| `/xdl <url> [360\|480\|720\|1080\|best]` | `xdl.xdl` | Sends X/Twitter videos or every photo directly to chat via FxTwitter; no account required. Default best, 49 MB per media limit. |
 | `/tt <link>` | `media.download_tiktok_command` | Fetches TikTok media via `tikwm.com`; sends photo albums (up to 10) or video/audio picker to the requester's DM |
 | `/anime <title> [-e <ep>]` | `anime.download_anime_command` | Search anime via `ani-cli`, show episode counts, auto-mux subtitles with `ffmpeg` |
 | `/mirror <link>` | `mirror.mirror` | Downloads a SourceForge project file (resolves the mirror redirect, reports progress) and uploads it to Drive |

@@ -26,6 +26,7 @@ _DOWNLOAD = (
     "/yt <url> · YouTube video and format selection\n"
     "/ytm <url> · YouTube Music audio\n"
     "/ig <url> · Instagram media\n"
+    "/xdl <url> [quality] · X/Twitter video or photos\n"
     "/tt <url> · TikTok media\n"
     "/anime <title> [-e <ep>] · search anime and choose episode\n"
     "/mirror <url> · SourceForge file to Drive\n"
