@@ -107,21 +107,21 @@ async def download_anime_command(update: Update, context: ContextTypes.DEFAULT_T
 
     if not is_ani_cli_available():
         return await update.message.reply_text(
-            "Anime downloader (ani-cli) is not installed on this server."
+            "✗ ani-cli is not installed on this server."
         )
 
     user = update.effective_user
     owner_tag = _user_tag(user)
     logging.info("[ANIME] %s searched: '%s' (ep: %s)", owner_tag, query, episode or 1)
-    status = await update.message.reply_text(f"Searching anime: {query}...")
+    status = await update.message.reply_text("· Searching anime...")
 
     try:
         results = await asyncio.to_thread(search_anime_with_episodes, query, 5)
     except AnimeNotFoundError:
-        return await _safe_edit_text(status, f"No anime found for '{query}'.")
+        return await _safe_edit_text(status, "✗ Anime not found.")
     except AnimeCliUnavailableError:
         return await _safe_edit_text(
-            status, "Anime downloader (ani-cli) is not installed on this server."
+            status, "✗ ani-cli is not installed on this server."
         )
     except Exception as exc:
         logging.error("[ANIME] Search error: %s", sanitize_error(exc))
@@ -156,7 +156,7 @@ async def download_anime_command(update: Update, context: ContextTypes.DEFAULT_T
         text, markup = _render_options_message(session, token)
         return await _safe_edit_text(
             status,
-            f"Using top match (#1).\n\n{text}",
+            f"✓ Using top match (#1)\n\n{text}",
             parse_mode="HTML",
             reply_markup=markup,
         )
@@ -187,30 +187,30 @@ async def anime_callback_handler(update: Update, context: ContextTypes.DEFAULT_T
 
     parts = (query.data or "").split("|")
     if len(parts) != 4:
-        return await query.answer("Invalid request.", show_alert=True)
+        return await query.answer("✗ Invalid request.", show_alert=True)
 
     _, action, value, token = parts
     session = context.bot_data.get(f"anime_{token}")
     if not session:
-        return await query.answer("Session expired. Please run /anime again.", show_alert=True)
+        return await query.answer("✗ Session expired. Run /anime again.", show_alert=True)
 
     caller = query.from_user or update.effective_user
     caller_id = caller.id if caller else None
     if session.get("owner_id") and caller_id and caller_id != session["owner_id"]:
         logging.warning("[ANIME] Unauthorized button click by %s (owner: %s)", _safe_user(update), session["owner_id"])
         return await query.answer(
-            "This button belongs to the user who requested the anime.",
+            "✗ This button belongs to the user who requested the anime.",
             show_alert=True,
         )
 
     if action == "noop":
-        return await query.answer(f"Selected episode: {session['episode']}")
+        return await query.answer(f"· Selected episode: {session['episode']}")
 
     await query.answer()
 
     if action == "cancel":
         context.bot_data.pop(f"anime_{token}", None)
-        return await query.edit_message_text("Cancelled.")
+        return await query.edit_message_text("✗ Cancelled.")
 
     if action in ("pick", "audio", "qual", "step"):
         if action == "pick":
@@ -262,7 +262,7 @@ async def anime_callback_handler(update: Update, context: ContextTypes.DEFAULT_T
     job_id = token[:4]
     job_label = f"{title} - Ep {episode}"
     add_job(job_id, user_tag, job_label)
-    status = await query.edit_message_text(f"Queued: {job_label}...")
+    status = await query.edit_message_text("· Queued for download...")
     logging.info(
         "[ANIME] %s queued '%s' (index=%s, ep=%s, q=%s, dub=%s)",
         user_tag,
@@ -277,7 +277,7 @@ async def anime_callback_handler(update: Update, context: ContextTypes.DEFAULT_T
     try:
         async with get_download_semaphore():
             update_job(job_id, stage="Downloading", progress=0)
-            await _safe_edit_text(status, f"Downloading: {job_label}...")
+            await _safe_edit_text(status, "· Downloading anime...")
             result = await asyncio.to_thread(
                 download_anime,
                 search_query,
@@ -291,7 +291,7 @@ async def anime_callback_handler(update: Update, context: ContextTypes.DEFAULT_T
 
         if not result:
             return await _safe_edit_text(
-                status, f"Failed to download {job_label}. Episode or quality may be unavailable."
+                status, "✗ Download failed. Episode or quality may be unavailable."
             )
 
         filepath, clean_name, job_dir = result
@@ -322,14 +322,14 @@ async def anime_callback_handler(update: Update, context: ContextTypes.DEFAULT_T
                 )
                 fallback = await context.bot.send_message(
                     chat_id=chat_id,
-                    text="Telegram upload limit reached. Routing to Google Drive...",
+                    text="· Telegram upload limit reached. Uploading to Google Drive...",
                 )
                 await _upload_and_notify_drive(filepath, fallback, job_label, "ANIME", chat_id, **drive_kwargs)
     except AnimeCliUnavailableError:
-        await _safe_edit_text(status, "Anime downloader (ani-cli) is not installed on this server.")
+        await _safe_edit_text(status, "✗ ani-cli is not installed on this server.")
     except Exception as exc:
         logging.error("[ANIME] Processing error: %s", sanitize_error(exc))
-        await _safe_edit_text(status, "Failed to process anime download.")
+        await _safe_edit_text(status, "✗ Failed to process anime download.")
     finally:
         remove_job(job_id)
         if job_dir and os.path.exists(job_dir):

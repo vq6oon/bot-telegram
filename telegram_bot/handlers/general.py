@@ -15,26 +15,26 @@ async def shorten(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message:
         return
     if not context.args:
-        return await update.message.reply_text("Example: /shorten https://youtube.com/...")
+        return await update.message.reply_text(f"Format: /shorten <url>\nExample: /shorten https://youtube.com/...")
 
     url = context.args[0]
 
     if not url.startswith("http"):
-        return await update.message.reply_text("Invalid URL. It must start with http or https.")
+        return await update.message.reply_text("✗ Invalid URL.")
 
     try:
         res = requests.get(f"https://tinyurl.com/api-create.php?url={url}", timeout=10)
         short_url = res.text
-        await update.message.reply_text(f"Shortlink:\n{short_url}")
+        await update.message.reply_text(f"✓ Shortened URL:\n→ {short_url}")
     except Exception as e:
-        await update.message.reply_text(f"Failed to create shortlink: {e}")
+        return await update.message.reply_text("✗ Failed to create shortlink.")
 
 async def github_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not update.effective_user:
         return
     user = update.effective_user
     logging.info("[GITHUB] %s opened GitHub", get_user_info(user))
-    await update.message.reply_text(f"My GitHub profile:\n{GITHUB_LINK}")
+    await update.message.reply_text(f"→ GitHub: {GITHUB_LINK}")
 
 async def contributor(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message:
@@ -71,10 +71,10 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if args == ["--admin"]:
         user = getattr(update, "effective_user", None)
         if not user or OWNER_ID <= 0 or user.id != OWNER_ID:
-            return await update.message.reply_text("Owner only.")
+            return await update.message.reply_text("✗ Owner only.")
         return await _send_menu(update, ADMIN_CAPTION)
 
-    await update.message.reply_text("Usage: /menu [--admin]")
+    await update.message.reply_text("Format: /menu [--admin]")
 
 
 async def rules(update: Update, context: ContextTypes.DEFAULT_TYPE):

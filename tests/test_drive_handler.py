@@ -45,7 +45,7 @@ class DriveHandlerTests(unittest.IsolatedAsyncioTestCase):
         bot.get_file.assert_awaited_once_with("large-file")
         local_download.assert_awaited_once()
         self.assertEqual(up.call_args.args[2], "EvolutionX.zip")
-        self.assertEqual(msg.reply_text.await_args_list[0].args[0], "Downloading EvolutionX.zip from Telegram...")
+        self.assertEqual(msg.reply_text.await_args_list[0].args[0], "· Downloading from Telegram...")
 
     async def test_upload_runs_drive_io_in_worker_thread_and_removes_temp_file(self):
         document = type("Document", (), {
@@ -198,8 +198,10 @@ class DriveHandlerTests(unittest.IsolatedAsyncioTestCase):
         kwargs = bot.send_message.call_args.kwargs
         self.assertEqual(kwargs["chat_id"], -1001)
         self.assertEqual(kwargs["reply_to_message_id"], 77)
-        self.assertIn("Uploaded: note.txt", kwargs["text"])
-        self.assertIn("https://drive.google.com/file/d/id1/view", kwargs["text"])
+        self.assertEqual(
+            kwargs["text"],
+            "✓ Uploaded: note.txt\n→ https://drive.google.com/file/d/id1/view",
+        )
         status_msg.delete.assert_awaited_once()
 
 

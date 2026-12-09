@@ -161,12 +161,12 @@ async def check_drive(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     try:
         usage = await asyncio.to_thread(get_drive_usage)
-        await msg.reply_text(f"Google Drive: {usage}")
+        await msg.reply_text(f"✓ Google Drive · {usage}")
     except GoogleDriveAuthError as e:
-        await msg.reply_text(f"Auth error: {e}")
+        await msg.reply_text(f"! Google Drive auth error · {e}")
     except Exception as e:
         logging.error("Drive quota error: %s", sanitize_error(e))
-        await msg.reply_text("Failed to check Drive quota.")
+        await msg.reply_text("✗ Failed to check Google Drive quota.")
 
 
 async def list_drive_files(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -175,26 +175,26 @@ async def list_drive_files(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not msg:
         return
 
-    status = await msg.reply_text("Fetching file list...")
+    status = await msg.reply_text("· Fetching Google Drive...")
     try:
         data = await asyncio.to_thread(list_drive_files_sync, DRIVE_FOLDER_ID)
         files = data.get("files", [])
         if not files:
-            return await status.edit_text("Drive folder is empty.")
+            return await status.edit_text("✗ No files found in Google Drive.")
 
-        lines = ["Recent Drive files:"]
+        lines = ["Recent Google Drive files:"]
         for f in files:
             name = html.escape(f.get("name", "Untitled"))
             link = f"https://drive.google.com/file/d/{f['id']}/view"
             size = int(f.get("size", 0))
             size_mb = f"{size / (1024 * 1024):.1f} MB" if size else "Unknown"
-            lines.append(f'• <a href="{link}">{name}</a> ({size_mb})')
+            lines.append(f"· {name} → {link} ({size_mb})")
 
-        lines.append(f"\nUsed: {data.get('usage_fmt', '')} | Free: {data.get('free_fmt', '')}")
-        await status.edit_text("\n".join(lines), parse_mode="HTML", disable_web_page_preview=True)
+        lines.append(f"\n· Used: {data.get('usage_fmt', '')} · Free: {data.get('free_fmt', '')}")
+        await status.edit_text("\n".join(lines), disable_web_page_preview=True)
     except Exception as e:
         logging.error("List files error: %s", sanitize_error(e))
-        await status.edit_text("Failed to fetch files.")
+        await status.edit_text("✗ Failed to fetch Google Drive files.")
 
 
 async def clear_drive(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -202,30 +202,30 @@ async def clear_drive(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = getattr(update, "effective_user", None)
     if not msg or not user or not _is_owner(user.id):
         if msg:
-            await msg.reply_text("Access denied. Owner only.")
+            await msg.reply_text(OWNER_ONLY)
         return
 
     keyboard = [[
         InlineKeyboardButton("Yes, delete all", callback_data="confirm_clear_drive"),
         InlineKeyboardButton("Cancel", callback_data="cancel_clear_drive"),
     ]]
-    await msg.reply_text("Delete all files in Google Drive?", reply_markup=InlineKeyboardMarkup(keyboard))
+    await msg.reply_text("! Delete all files in Google Drive?", reply_markup=InlineKeyboardMarkup(keyboard))
 
 
 async def clear_drive_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     if not query or not _is_owner(query.from_user.id):
         if query:
-            await query.answer("Owner only.", show_alert=True)
+            await query.answer("✗ Owner only.", show_alert=True)
         return
 
     await query.answer()
     if query.data == "confirm_clear_drive":
-        await query.edit_message_text("Clearing Drive folder...")
+        await query.edit_message_text("· Clearing Google Drive...")
         deleted, total = await asyncio.to_thread(clear_drive_files_sync, DRIVE_FOLDER_ID)
-        await query.edit_message_text(f"Deleted {deleted} of {total} file(s).")
+        await query.edit_message_text(f"✓ Deleted {deleted}/{total} files.")
     else:
-        await query.edit_message_text("Cancelled.")
+        await query.edit_message_text("· Cancelled.")
 
 
 async def upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -253,7 +253,7 @@ async def upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
             bool(getattr(msg, "caption", None)),
         )
         return await msg.reply_text(
-            "Reply to any file, photo, video, audio, or voice message with /upload (or send media with /upload as the caption)."
+            "Format: reply to media with /upload or send /upload with media as caption."
         )
 
     file_id, file_name, file_size = media_info
@@ -265,10 +265,10 @@ async def upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
     ):
         size_mb = file_size / (1024 * 1024)
         return await msg.reply_text(
-            f"File is {size_mb:.1f} MB. Telegram limits bot downloads to 20 MB."
+            f"✗ File is {size_mb:.1f} MB. Telegram bot download limit is 20 MB."
         )
 
-    status = await msg.reply_text(f"Downloading {file_name} from Telegram...")
+    status = await msg.reply_text("· Downloading from Telegram...")
     temp_path = None
     try:
         async with get_drive_upload_semaphore():
@@ -276,7 +276,7 @@ async def upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 tg_file = await context.bot.get_file(file_id)
             except BadRequest as e:
                 if "file is too big" in str(e).lower():
-                    return await status.edit_text("File exceeds Telegram's 20 MB bot limit.")
+                    return await status.edit_text("✗ File exceeds Telegram's 20 MB bot limit.")
                 raise
 
             suffix = os.path.splitext(file_name)[1]
@@ -284,20 +284,20 @@ async def upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 temp_path = tmp.name
 
             await tg_file.download_to_drive(temp_path)
-            await status.edit_text("Uploading to Google Drive...")
+            await status.edit_text("· Uploading to Google Drive...")
             link = await asyncio.to_thread(upload_to_drive, temp_path, DRIVE_FOLDER_ID, file_name)
 
         logging.info("[UPLOAD] %s uploaded: %s", get_user_info(user), file_name)
         await deliver_fresh_message(
             status,
-            f"Uploaded: {file_name}\n{link}",
+            f"✓ Uploaded: {file_name}\n→ {link}",
             bot=getattr(context, "bot", None),
             chat_id=getattr(msg, "chat_id", None),
             reply_to_message_id=getattr(msg, "message_id", None),
         )
     except Exception as e:
         logging.error("Upload failed: %s", sanitize_error(e))
-        await status.edit_text("Upload failed.")
+        await status.edit_text("✗ Upload failed.")
     finally:
         if temp_path and os.path.exists(temp_path):
             try:

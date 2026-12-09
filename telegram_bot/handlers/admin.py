@@ -32,9 +32,9 @@ async def clearcache(update: Update, context: ContextTypes.DEFAULT_TYPE):
         shutil.rmtree("ig-dump", ignore_errors=True)
         shutil.rmtree("subs", ignore_errors=True)
         shutil.rmtree("anime-dump", ignore_errors=True)
-        await update.message.reply_text("All local cache cleared.")
+        await update.message.reply_text("✓ Cache cleared.")
     except Exception as e:
-        await update.message.reply_text(f"Failed to clear cache: {e}")
+        await update.message.reply_text("✗ Failed to clear cache.")
 
 
 async def whois(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -44,7 +44,7 @@ async def whois(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return await update.message.reply_text(OWNER_ONLY)
 
     if not context.args:
-        return await update.message.reply_text("Example: /whois 123456789")
+        return await update.message.reply_text("Format: /whois <id>\nExample: /whois 123456789")
 
     try:
         user_id = int(context.args[0])
@@ -60,4 +60,4 @@ async def whois(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         await update.message.reply_text(info, parse_mode=ParseMode.MARKDOWN)
     except Exception as e:
-        await update.message.reply_text(f"Failed to look up user: {e}")
+        await update.message.reply_text("✗ Failed to look up user.")

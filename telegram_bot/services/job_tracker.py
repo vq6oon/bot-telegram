@@ -73,12 +73,12 @@ def snapshot() -> dict[str, dict]:
 def format_active_jobs() -> str:
     with _lock:
         if not _jobs:
-            return "No active downloads."
-        lines = [f"Active Downloads ({len(_jobs)}):"]
+            return "✗ No active downloads."
+        lines = [f"· Active downloads: {len(_jobs)}"]
         for jid, info in _jobs.items():
             user = html.escape(info["user"])
             title = html.escape(info["title"][:45])
             stage = info["stage"]
             pct = info["progress"]
-            lines.append(f"- [{jid}] {title} - {user} | {stage} ({pct}%)")
+            lines.append(f"· {title} · {user} · {stage} ({pct}%)")
         return "\n".join(lines)

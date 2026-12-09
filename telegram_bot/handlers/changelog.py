@@ -38,23 +38,22 @@ async def changelog(update: Update, context: ContextTypes.DEFAULT_TYPE):
             timeout=10,
         )
     except subprocess.TimeoutExpired:
-        await msg.reply_text("Timeout fetching changelog.")
+        await msg.reply_text("✗ Timeout fetching changelog.")
         return
     except Exception as e:
         logging.error("Changelog error: %s", e)
-        await msg.reply_text("Failed to fetch changelog.")
+        await msg.reply_text("✗ Failed to fetch changelog.")
         return
 
     if result.returncode != 0:
         logging.error("Changelog git error (%s): %s", result.returncode, (result.stderr or "").strip())
-        await msg.reply_text("Failed to fetch changelog.")
+        await msg.reply_text("✗ Failed to fetch changelog.")
         return
 
     lines = result.stdout.strip().splitlines()
     if not lines or not lines[0]:
-        await msg.reply_text("No commits found.")
+        await msg.reply_text("✗ No commits found.")
         return
-
     formatted = []
     for line in lines:
         if not line:
@@ -62,18 +61,16 @@ async def changelog(update: Update, context: ContextTypes.DEFAULT_TYPE):
         parts = line.split(" ", 1)
         safe_hash = html.escape(parts[0])
         if len(parts) < 2:
-            formatted.append(f"• <code>{safe_hash}</code>")
+            formatted.append(f"· <code>{safe_hash}</code>")
             continue
         subject = parts[1]
         match = _CONVENTIONAL_RE.match(subject)
         if match:
             kind, scope, desc = match.groups()
             prefix = f"{kind}({scope})" if scope else kind
-            formatted.append(
-                f"• <code>{safe_hash}</code> <b>{html.escape(prefix)}</b>: {html.escape(desc)}"
-            )
+            formatted.append(f"· <code>{safe_hash}</code> <b>{html.escape(prefix)}</b> · {html.escape(desc)}")
         else:
-            formatted.append(f"• <code>{safe_hash}</code> {html.escape(subject)}")
+            formatted.append(f"· <code>{safe_hash}</code> {html.escape(subject)}")
 
-    text = "Recent changes:\n\n" + "\n".join(formatted)
+    text = "✓ Recent changes\n\n" + "\n".join(formatted)
     await msg.reply_text(text, parse_mode="HTML", disable_web_page_preview=True)

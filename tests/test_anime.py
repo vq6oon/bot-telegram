@@ -264,7 +264,7 @@ class AnimeHandlerTests(unittest.IsolatedAsyncioTestCase):
             await anime_handler.download_anime_command(update, context)
 
         status.edit_text.assert_awaited_once()
-        self.assertIn("No anime found", status.edit_text.await_args.args[0])
+        self.assertEqual(status.edit_text.await_args.args[0], "✗ Anime not found.")
 
     async def test_command_displays_episode_counts_and_details(self):
         status = SimpleNamespace(edit_text=AsyncMock())

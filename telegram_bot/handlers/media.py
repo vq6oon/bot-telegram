@@ -100,7 +100,7 @@ async def _upload_to_drive_guarded(
         update_job(job_id, stage="Queued for Drive", progress=0)
     await _safe_edit_text(
         status_msg,
-        f"File is {size_mb:.1f} MB. Queued for Google Drive upload...",
+        f"· {size_mb:.1f} MB · Queued for Google Drive upload...",
     )
 
     def _on_upload_progress(pct: int) -> None:
@@ -110,7 +110,7 @@ async def _upload_to_drive_guarded(
         if now - last_edit[0] >= 4.0:
             last_edit[0] = now
             asyncio.run_coroutine_threadsafe(
-                _safe_edit_text(status_msg, f"Uploading {title} to Google Drive: {pct}%"),
+                _safe_edit_text(status_msg, f"· Uploading to Google Drive... {pct}%"),
                 loop,
             )
 
@@ -120,7 +120,7 @@ async def _upload_to_drive_guarded(
             update_job(job_id, stage="Uploading to Drive", progress=0)
         await _safe_edit_text(
             status_msg,
-            f"File is {size_mb:.1f} MB. Uploading to Google Drive (0%)...",
+            f"· {size_mb:.1f} MB · Uploading to Google Drive (0%)...",
         )
         return await asyncio.to_thread(
             upload_to_drive,
@@ -194,11 +194,11 @@ async def offer_youtube_format(update: Update, url: str, context: ContextTypes.D
                 parse_mode="HTML",
             )
             return
-        await update.message.reply_text("Failed to fetch video information. Please try again.")
+        await update.message.reply_text("✗ Failed to fetch video information.")
         return
 
     if not info:
-        await update.message.reply_text("Could not find video information for this link.")
+        await update.message.reply_text("✗ Video information not found.")
         return
 
     title = info.get("title") or "YouTube Video"
@@ -259,12 +259,12 @@ async def yt_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     parts = (query.data or "").split("|")
     if len(parts) != 4:
-        return await query.answer("Invalid request.", show_alert=True)
+        return await query.answer("✗ Invalid request.", show_alert=True)
 
     _, mode, resolution, token = parts
     session = context.bot_data.get(f"yt_{token}")
     if not session:
-        return await query.answer("Session expired. Please send the link again.", show_alert=True)
+        return await query.answer("✗ Session expired. Send the link again.", show_alert=True)
 
     owner_id = session.get("owner_id")
     user_id = (
@@ -276,7 +276,7 @@ async def yt_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         caller = _user_tag(query.from_user or update.effective_user)
         logging.warning("[YT] Unauthorized button click by %s (owner: %s)", caller, owner_id)
         return await query.answer(
-            "This button belongs to the user who requested the link.",
+            "✗ This button belongs to the user who requested the link.",
             show_alert=True,
         )
 
@@ -284,7 +284,7 @@ async def yt_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
     if mode == "cancel":
         context.bot_data.pop(f"yt_{token}", None)
         logging.info("[YT] %s cancelled format selection", _user_tag(query.from_user or update.effective_user))
-        return await query.edit_message_text("Cancelled.")
+        await query.edit_message_text("✗ Cancelled.")
 
     if mode == "submenu":
         url = session["url"]
@@ -297,7 +297,7 @@ async def yt_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
 
         langs = [lang for lang in ["id", "en", "es"] if lang in subtitles]
         if not langs:
-            return await query.edit_message_text("No subtitles available for this video.")
+            return await query.edit_message_text("✗ No subtitles available for this video.")
 
         buttons = [
             InlineKeyboardButton(
@@ -318,10 +318,10 @@ async def yt_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         lang = resolution or "id"
         caller = _user_tag(query.from_user or update.effective_user)
         logging.info("[YT] %s requested subtitle (%s) for '%s'", caller, lang.upper(), session.get("title", ""))
-        status = await query.edit_message_text("Downloading subtitle...")
+        status = await query.edit_message_text("· Downloading subtitle...")
         result = await asyncio.to_thread(download_subtitle, url, lang=lang)
         if not result:
-            return await status.edit_text("Failed to download subtitle.")
+            return await status.edit_text("✗ Subtitle download failed.")
 
         sub_path, sub_title = result
         try:
@@ -335,7 +335,7 @@ async def yt_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             logging.info("[YT] Sent subtitle (%s) to chat %s: %s", lang.upper(), query.message.chat_id, sub_title)
         except Exception as e:
             logging.error("Failed to send subtitle: %s", sanitize_error(e))
-            await status.edit_text("Failed to send subtitle.")
+            await status.edit_text("✗ Subtitle send failed.")
         finally:
             if os.path.exists(sub_path):
                 try:
@@ -387,7 +387,7 @@ async def yt_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         title,
     )
     add_job(job_id, user_tag, title)
-    status = await query.edit_message_text(f"Queued: {title}...")
+    status = await query.edit_message_text("· Queued for download...")
 
     filepath = None
     loop = asyncio.get_running_loop()
@@ -396,7 +396,7 @@ async def yt_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
     try:
         async with get_download_semaphore():
             update_job(job_id, stage="Downloading")
-            await _safe_edit_text(status, f"Downloading: {title}...")
+            await _safe_edit_text(status, "· Downloading video...")
 
             last_edit = [0.0]
 
@@ -406,7 +406,7 @@ async def yt_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
                 if now - last_edit[0] >= 4.0:
                     last_edit[0] = now
                     asyncio.run_coroutine_threadsafe(
-                        _safe_edit_text(status, f"Downloading {title}: {pct}%"),
+                        _safe_edit_text(status, f"· Downloading video... {pct}%"),
                         loop,
                     )
 
@@ -414,7 +414,7 @@ async def yt_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
                 download_youtube, url, mode=mode, resolution=resolution or None, on_progress=_progress
             )
             if not result:
-                return await _safe_edit_text(status, "Download failed. Format may not be available.")
+                return await _safe_edit_text(status, "✗ Download failed. Format may be unavailable.")
 
             filepath, final_title = result
 
@@ -474,7 +474,7 @@ async def yt_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
                 )
                 fallback = await context.bot.send_message(
                     chat_id=query.message.chat_id,
-                    text="Telegram upload limit reached. Routing to Google Drive...",
+                    text="· Telegram upload limit reached. Uploading to Google Drive...",
                 )
                 await _upload_and_notify_drive(
                     filepath,
@@ -492,7 +492,7 @@ async def yt_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
                 )
     except Exception as e:
         logging.error("Processing error: %s", sanitize_error(e))
-        await context.bot.send_message(chat_id=query.message.chat_id, text="Failed to process video.")
+        await context.bot.send_message(chat_id=query.message.chat_id, text="✗ Failed to process video download.")
     finally:
         remove_job(job_id)
         if filepath and os.path.exists(filepath):
@@ -506,10 +506,10 @@ async def download_youtube_command(update: Update, context: ContextTypes.DEFAULT
     if not update.message:
         return
     if not context.args:
-        return await update.message.reply_text("Usage: /yt <YouTube URL>")
+        return await update.message.reply_text("Format: /yt <url>")
     url = context.args[0].strip()
     if not normalize_media_url(url, "youtube"):
-        return await update.message.reply_text("Invalid YouTube URL.")
+        return await update.message.reply_text("✗ Invalid YouTube URL.")
     logging.info("[YT] %s requested: %s", _safe_user(update), url)
     await offer_youtube_format(update, url, context)
 
@@ -518,19 +518,19 @@ async def download_youtube_music_command(update: Update, context: ContextTypes.D
     if not update.message:
         return
     if not context.args:
-        return await update.message.reply_text("Usage: /ytm <YouTube Music URL>")
+        return await update.message.reply_text("Format: /ytm <url>")
     url = context.args[0].strip()
     if not normalize_media_url(url, "youtube") or "music.youtube.com" not in url:
-        return await update.message.reply_text("URL must be from music.youtube.com.")
+        return await update.message.reply_text("✗ URL must be from music.youtube.com.")
 
     chat_id = _safe_chat_id(update)
     logging.info("[YTM] %s requested: %s", _safe_user(update), url)
-    status = await update.message.reply_text("Downloading audio...")
+    status = await update.message.reply_text("· Downloading audio...")
     filepath = None
     try:
         result = await asyncio.to_thread(download_youtube, url, mode="audio", music=True)
         if not result:
-            return await status.edit_text("Failed to download track.")
+            return await status.edit_text("✗ Failed to download audio.")
         filepath, title = result
         ext = os.path.splitext(filepath)[1].lstrip(".") or "mp3"
         display_name = format_youtube_filename(title, mode="audio", ext=ext)
@@ -556,7 +556,7 @@ async def download_youtube_music_command(update: Update, context: ContextTypes.D
             logging.info("[YTM] Sent track to chat %s: %s", chat_id, title)
     except Exception as e:
         logging.error("YouTube Music error: %s", sanitize_error(e))
-        await _safe_edit_text(status, "Failed to process YouTube Music track.")
+        await _safe_edit_text(status, "✗ Failed to process audio download.")
     finally:
         if filepath and os.path.exists(filepath):
             try:
@@ -565,18 +565,36 @@ async def download_youtube_music_command(update: Update, context: ContextTypes.D
                 pass
 
 
+def download_instagram_photo(url, outtmpl):
+    # yt-dlp exposes the original photo as a thumbnail for photo-only posts.
+    with scoped_cookie_file() as cookiefile:
+        opts = build_ydl_base_opts(cookiefile=cookiefile)
+        opts.update({
+            "outtmpl": outtmpl, "proxy": os.environ.get("IG_PROXY", "socks5://127.0.0.1:9050"),
+            "skip_download": True, "writethumbnail": True,
+            "ignore_no_formats_error": True,
+            "postprocessors": [{"key": "FFmpegThumbnailsConvertor", "format": "jpg"}],
+        })
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            filepath = os.path.splitext(ydl.prepare_filename(info))[0] + ".jpg"
+            if not os.path.isfile(filepath):
+                raise RuntimeError("Instagram photo download produced no file")
+            return filepath, info.get("title") or "Instagram photo"
+
+
 async def download_instagram_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message:
         return
     if not context.args:
-        return await update.message.reply_text("Usage: /ig <Instagram URL>")
+        return await update.message.reply_text("Format: /ig <url>")
     url = context.args[0].strip()
     if not normalize_media_url(url, "instagram"):
-        return await update.message.reply_text("Invalid Instagram URL.")
+        return await update.message.reply_text("✗ Invalid Instagram URL.")
 
     chat_id = _safe_chat_id(update)
     logging.info("[IG] %s requested: %s", _safe_user(update), url)
-    status = await update.message.reply_text("Downloading Instagram media...")
+    status = await update.message.reply_text("· Downloading Instagram media...")
     filepath = None
     try:
         os.makedirs("ig-dump", exist_ok=True)
@@ -588,6 +606,7 @@ async def download_instagram_command(update: Update, context: ContextTypes.DEFAU
                 try:
                     with scoped_cookie_file() as cookiefile:
                         opts = build_ydl_base_opts(cookiefile=cookiefile)
+                        opts["proxy"] = os.environ.get("IG_PROXY", "socks5://127.0.0.1:9050")
                         opts.update(
                             {
                                 "outtmpl": outtmpl,
@@ -600,6 +619,8 @@ async def download_instagram_command(update: Update, context: ContextTypes.DEFAU
                 except Exception as e:
                     last_err = e
                     msg = str(e)
+                    if "There is no video in this post" in msg:
+                        return download_instagram_photo(url, outtmpl)
                     if ("rate-limit" in msg or "empty media" in msg) and attempt < 3:
                         logging.warning(
                             "[IG] Instagram blocked the Tor exit; cycling Tor and retrying (attempt %s)",
@@ -639,13 +660,18 @@ async def download_instagram_command(update: Update, context: ContextTypes.DEFAU
         else:
             with open(filepath, "rb") as f:
                 await status.delete()
-                await update.message.reply_video(
-                    video=InputFile(f, filename=os.path.basename(filepath)), caption=title
-                )
+                if filepath.lower().endswith((".jpg", ".jpeg", ".png")):
+                    await update.message.reply_photo(
+                        photo=InputFile(f, filename=os.path.basename(filepath)), caption=title
+                    )
+                else:
+                    await update.message.reply_video(
+                        video=InputFile(f, filename=os.path.basename(filepath)), caption=title
+                    )
             logging.info("[IG] Sent media to chat %s: %s", chat_id, title)
     except Exception as e:
         logging.error("Instagram error: %s", sanitize_error(e))
-        await _safe_edit_text(status, "Failed to download Instagram media.")
+        await _safe_edit_text(status, "✗ Failed to download Instagram media.")
     finally:
         if filepath and os.path.exists(filepath):
             try:
@@ -661,7 +687,7 @@ async def tiktok_callback_handler(update: Update, context: ContextTypes.DEFAULT_
 
     parts = (query.data or "").split("|")
     if len(parts) != 3:
-        return await query.answer("Invalid payload.", show_alert=True)
+        return await query.answer("✗ Invalid payload.", show_alert=True)
 
     _, mode, short_id = parts
     data = context.user_data.get(f"tt_{short_id}")
@@ -672,12 +698,12 @@ async def tiktok_callback_handler(update: Update, context: ContextTypes.DEFAULT_
     )
     if not data or not is_tiktok_owner(data, user_id):
         logging.warning("[TIKTOK] Unauthorized button click by user %s", user_id)
-        return await query.answer("This button belongs to the requester.", show_alert=True)
+        return await query.answer("✗ This button belongs to the requester.", show_alert=True)
 
     await query.answer()
     url = data.get("video_url") if mode == "video" else data.get("audio_url")
     ext = ".mp4" if mode == "video" else ".mp3"
-    status = await query.message.reply_text(f"Downloading TikTok {mode}...")
+    status = await query.message.reply_text("· Downloading TikTok...")
     filename = None
     try:
         filename = await asyncio.to_thread(download_tiktok_file, url, ext)
@@ -702,7 +728,7 @@ async def tiktok_callback_handler(update: Update, context: ContextTypes.DEFAULT_
             logging.info("[TIKTOK] Delivered %s to user %s: %s", mode, user_id, data.get("title"))
     except Exception as e:
         logging.error("TikTok error: %s", sanitize_error(e))
-        await _safe_edit_text(status, "Failed to download TikTok.")
+        await _safe_edit_text(status, "✗ Failed to download TikTok media.")
     finally:
         if filename and os.path.exists(filename):
             try:
@@ -716,7 +742,7 @@ async def convert(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.message
     if not msg or not msg.reply_to_message or not msg.reply_to_message.video:
         if msg:
-            await msg.reply_text("Reply to a video with /convert to extract MP3.")
+            await msg.reply_text("Format: reply to a video with /convert to extract audio.")
         return
 
     video = msg.reply_to_message.video
@@ -726,7 +752,7 @@ async def convert(update: Update, context: ContextTypes.DEFAULT_TYPE):
         and video_size
         and video_size > MAX_TELEGRAM_DOWNLOAD_SIZE
     ):
-        return await msg.reply_text("Video exceeds Telegram's 20 MB bot limit.")
+        return await msg.reply_text("✗ Video exceeds Telegram's 20 MB bot limit.")
 
     user = _safe_user(update)
     logging.info("[CONVERT] %s requested video conversion to audio", user)
@@ -735,7 +761,7 @@ async def convert(update: Update, context: ContextTypes.DEFAULT_TYPE):
     run_id = uuid.uuid4().hex[:6]
     in_file = f"converted/{run_id}_in.mp4"
     out_file = f"converted/{run_id}_audio.mp3"
-    status = await msg.reply_text("Converting video to MP3...")
+    status = await msg.reply_text("· Converting video to audio...")
 
     try:
         tg_file = await video.get_file()
@@ -755,7 +781,7 @@ async def convert(update: Update, context: ContextTypes.DEFAULT_TYPE):
         logging.info("[CONVERT] Delivered audio conversion to %s", user)
     except Exception as e:
         logging.error("Convert error: %s", sanitize_error(e))
-        await _safe_edit_text(status, "Conversion failed.")
+        await _safe_edit_text(status, "✗ Conversion failed.")
     finally:
         for path in (in_file, out_file):
             if os.path.exists(path):
@@ -770,7 +796,7 @@ async def _process_tiktok_url(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
     user = update.effective_user
     logging.info("[TIKTOK] %s sent link: %s", _user_tag(user), url)
-    msg = await update.message.reply_text("Detecting TikTok link...")
+    msg = await update.message.reply_text("· Fetching TikTok media...")
     try:
         r = await asyncio.to_thread(
             requests.get, "https://tikwm.com/api/", params={"url": url}, timeout=30
@@ -781,7 +807,7 @@ async def _process_tiktok_url(update: Update, context: ContextTypes.DEFAULT_TYPE
             user_data = context.user_data
             if user_data is None:
                 logging.error("TikTok session storage is unavailable for this update")
-                await msg.edit_text("Unable to prepare the TikTok download. Please try again.")
+                await msg.edit_text("✗ Unable to prepare the TikTok download. Try again.")
                 return
 
             if data.get("images"):
@@ -792,12 +818,12 @@ async def _process_tiktok_url(update: Update, context: ContextTypes.DEFAULT_TYPE
                     await context.bot.send_media_group(chat_id=user.id, media=media_group)
                     logging.info("[TIKTOK] Delivered photo album to %s", user.id)
                     await update.message.reply_text(
-                        "TikTok photo album sent to your private chat.",
+                        "✓ TikTok photo album sent to your private chat.",
                         reply_to_message_id=update.message.message_id,
                     )
                 except Exception as e:
                     logging.error("Failed to send TikTok album privately: %s", sanitize_error(e))
-                    await msg.edit_text("Open the bot's private chat, send /start, then resend the TikTok link in the group.")
+                    await msg.edit_text("! Open the bot's private chat, send /start, then resend the TikTok link in the group.")
                 else:
                     await msg.delete()
                 return
@@ -837,21 +863,21 @@ async def _process_tiktok_url(update: Update, context: ContextTypes.DEFAULT_TYPE
             except Exception as e:
                 logging.info("TikTok private delivery unavailable: %s", sanitize_error(e))
                 context.user_data.pop(f"tt_{short_id}", None)
-                await msg.edit_text("Open the bot's private chat, send /start, then resend the TikTok link in the group.")
+                await msg.edit_text("! Open the bot's private chat, send /start, then resend the TikTok link in the group.")
             return
 
-        await msg.edit_text("Failed to download TikTok: invalid response.")
+        await msg.edit_text("✗ Failed to download TikTok media.")
     except Exception as e:
         logging.error("TikTok error: %s", sanitize_error(e))
-        await msg.edit_text(f"Failed to download TikTok: {sanitize_error(e)}")
+        await msg.edit_text("✗ Failed to download TikTok media.")
 
 
 async def download_tiktok_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message:
         return
     if not context.args:
-        return await update.message.reply_text("Usage: /tt <TikTok URL>")
+        return await update.message.reply_text("Format: /tt <url>")
     url = context.args[0].strip()
     if "tiktok.com" not in url.lower():
-        return await update.message.reply_text("Invalid TikTok URL.")
+        return await update.message.reply_text("✗ Invalid TikTok URL.")
     await _process_tiktok_url(update, context, url)

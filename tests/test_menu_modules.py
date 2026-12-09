@@ -72,7 +72,7 @@ class MenuContentTests(unittest.IsolatedAsyncioTestCase):
             await menu(update, SimpleNamespace(args=["--admin"]))
 
         message.reply_photo.assert_not_awaited()
-        message.reply_text.assert_awaited_once_with("Owner only.")
+        message.reply_text.assert_awaited_once_with("✗ Owner only.")
 
     async def test_menu_rejects_unknown_arguments(self):
         message = SimpleNamespace(reply_photo=AsyncMock(), reply_text=AsyncMock())
@@ -81,7 +81,7 @@ class MenuContentTests(unittest.IsolatedAsyncioTestCase):
         await menu(update, SimpleNamespace(args=["--unknown"]))
 
         message.reply_photo.assert_not_awaited()
-        message.reply_text.assert_awaited_once_with("Usage: /menu [--admin]")
+        message.reply_text.assert_awaited_once_with("Format: /menu [--admin]")
 
     async def test_menu_command_ignores_callback_updates(self):
         update = SimpleNamespace(message=None)

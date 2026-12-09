@@ -6,7 +6,8 @@ set -euo pipefail
 
 NODE_BIN=${NODE_BIN:-/root/.nvm/versions/node/v22.23.5/bin}
 export PATH="$NODE_BIN:$PATH"
-export YOUTUBE_PROXY="${YOUTUBE_PROXY:-socks5://127.0.0.1:9050}"
+export YOUTUBE_PROXY="${YOUTUBE_PROXY-}"
+export IG_PROXY="${IG_PROXY-socks5://127.0.0.1:9050}"
 
 WA_DIR=${WA_DIR:-/root/bot-whatsapp}
 TG_DIR=${TG_DIR:-/root/bot-telegram}
@@ -30,7 +31,7 @@ start_one() {
   tmux has-session -t "$session" 2>/dev/null && tmux kill-session -t "$session"
   tmux new-session -d -s "$session" -c "$dir"
   tmux send-keys -t "$session:0" \
-    "export PATH=$NODE_BIN:\$PATH; export YOUTUBE_PROXY=$YOUTUBE_PROXY; $cmd" Enter
+    "export PATH=$NODE_BIN:\$PATH; export YOUTUBE_PROXY=\"$YOUTUBE_PROXY\"; export IG_PROXY=\"$IG_PROXY\"; $cmd" Enter
   printf 'started %s: %s\n' "$session" "$cmd"
 }
 

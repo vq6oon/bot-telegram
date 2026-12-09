@@ -31,7 +31,7 @@ class TikTokConcurrencyTests(unittest.TestCase):
                     update, context, "https://www.tiktok.com/@x/video/123"
                 )
 
-            message.reply_text.assert_awaited_once_with("Detecting TikTok link...")
+            message.reply_text.assert_awaited_once_with("· Fetching TikTok media...")
             status = message.reply_text.await_args.return_value
             status.edit_text.assert_awaited_once_with(
                 "Unable to prepare the TikTok download. Please try again."

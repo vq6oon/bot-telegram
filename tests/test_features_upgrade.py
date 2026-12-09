@@ -27,7 +27,7 @@ class FeatureUpgradeTests(unittest.IsolatedAsyncioTestCase):
 
         job_tracker.remove_job("job1")
         status = job_tracker.format_active_jobs()
-        self.assertEqual(status, "No active downloads.")
+        self.assertEqual(status, "✗ No active downloads.")
 
     async def test_yt_callback_rejects_unauthorized_user(self):
         query = SimpleNamespace(
@@ -53,7 +53,7 @@ class FeatureUpgradeTests(unittest.IsolatedAsyncioTestCase):
             mock_dl.assert_not_called()
 
         query.answer.assert_awaited_once_with(
-            "This button belongs to the user who requested the link.", show_alert=True
+            "✗ This button belongs to the user who requested the link.", show_alert=True
         )
 
     async def test_upload_command_rejects_file_over_20mb_before_download(self):
