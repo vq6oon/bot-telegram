@@ -74,7 +74,10 @@ class FeatureUpgradeTests(unittest.IsolatedAsyncioTestCase):
         context = SimpleNamespace(bot=bot)
 
         with patch.object(drive_handler, "DRIVE_ALLOWED_USER_IDS", frozenset({42})):
-            await drive_handler.upload(update, context)
+            # Pin the limit: a local Bot API server sets 0 (unlimited) in .env,
+            # and config.py loads .env into the test process too.
+            with patch.object(drive_handler, "MAX_TELEGRAM_DOWNLOAD_SIZE", 20 * 1024 * 1024):
+                await drive_handler.upload(update, context)
 
         bot.get_file.assert_not_called()
         message.reply_text.assert_awaited_once()
