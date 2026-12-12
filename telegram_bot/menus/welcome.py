@@ -44,6 +44,7 @@ _SEARCH = "› Search\n/shorten <url> · shorten URL\n"
 _PUBLIC_TOOLS = (
     "› Tools\n"
     "/convert · extract MP3 from replied video\n"
+    "/upscale [2|4] · enlarge and sharpen an image\n"
     "/status · active download status\n"
 )
 

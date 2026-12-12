@@ -123,17 +123,18 @@ telegram_bot/
   handlers/                          general, admin, changelog, drive, media
   menus/                             welcome.py, commands.py, contributors.py
   services/                          drive.py, job_tracker.py, media.py, subtitles.py, tiktok.py, anime.py
-tests/                               Unit test suite (73 tests, offline)
 ```
 
 Runtime temp directories (`youtube-dump/`, `ig-dump/`, `subs/`, `converted/`) and sensitive files (`.env`, `cookies.txt`, `credentials.json`, `token.json`, `bot-activity.log`) are excluded from version control.
 
-## Tests
 
-Run all unit tests offline:
+## Image upscale
 
-```bash
-python -m unittest discover -s tests -v
-```
-
-The unit tests cover Drive token refresh, atomic `0o600` writes, resumable upload updates and cleanup pagination, error redaction, `/upload` media/external-reply detection and fresh completion replies, YouTube resolution filtering, `ffprobe` fallback labeling, clean `<title> (<res>p).mp4` filenames, `/yt` + `/ytm` + `/tt` + `/anime` command isolation, `/mirror` SourceForge parsing plus its short-read rollback, welcome/menu behavior, changelog rendering, and handler registration order.
+Send an image with `/upscale` as its caption, or reply to an image with
+`/upscale` (2×, default) or `/upscale 4` (4×). Image documents are accepted too.
+The bot uses local Lanczos enlargement and sharpening, not AI detail reconstruction;
+blurred or missing detail cannot be recovered. The result is a PNG document to avoid
+chat photo recompression. No API key or external image upload is required.
+Input/output limit: 20 MB. Output limit: 16 megapixels, 8192 pixels per side.
+Only one upscale job runs at a time. Use a smaller image or 2× if a limit is exceeded.
+Uses the existing Pillow dependency. Animated images are rejected.

@@ -10,7 +10,7 @@ from telegram.ext import (
 )
 from telegram.request import HTTPXRequest
 from .config import BOT_TOKEN, TELEGRAM_API_BASE_URL, TELEGRAM_FILE_BASE_URL
-from .handlers import admin, anime, changelog, drive, general, media, mirror, xdl
+from .handlers import admin, anime, changelog, drive, general, media, mirror, upscale, xdl
 from .logging_setup import configure_logging
 from .services import drive as drive_service
 
@@ -80,6 +80,13 @@ def build_application():
             pattern="^(confirm_clear_drive|cancel_clear_drive)$",
         )
     )
+
+    app.add_handler(CommandHandler("upscale", upscale.upscale))
+    if hasattr(filters, "CaptionRegex"):
+        app.add_handler(MessageHandler(
+            filters.CaptionRegex(r"^/upscale(?:@[A-Za-z0-9_]+)?(?:\s|$)"),
+            upscale.upscale,
+        ))
 
     if hasattr(app, "add_error_handler"):
         app.add_error_handler(_global_error_handler)
